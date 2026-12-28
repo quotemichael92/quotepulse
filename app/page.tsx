@@ -48,6 +48,8 @@ export default function LoginPage() {
 
           if (subError) {
             console.error('Errore nel recupero della sottoscrizione:', subError)
+            alert('Errore nel verificare il tuo abbonamento. Riprova tra poco.')
+            return
           }
 
           const hasActiveSub = subscription && (subscription.status === 'active' || subscription.status === 'trialing')
@@ -55,7 +57,7 @@ export default function LoginPage() {
           if (hasActiveSub) {
             window.location.href = '/dashboard'
           } else {
-            window.location.href = '/'
+            alert('Il tuo account non ha un abbonamento attivo.')
           }
         }
       }
