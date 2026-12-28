@@ -5,7 +5,20 @@ import { cookies } from 'next/headers'
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ?? '/dashboard'
+  const rawNext = searchParams.get('next') ?? '/dashboard'
+  const next =
+    rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/dashboard'
+
+  const forwardedHost = request.headers.get('x-forwarded-host')
+  const isLocalEnv = process.env.NODE_ENV === 'development'
+  const baseUrl =
+    !isLocalEnv && forwardedHost ? `https://${forwardedHost}` : origin
+
+  const cookiesToApply: Array<{
+    name: string
+    value: string
+    options?: Parameters<Awaited<ReturnType<typeof cookies>>['set']>[2]
+  }> = []
 
   if (code) {
     const cookieStore = await cookies()
@@ -17,34 +30,36 @@ export async function GET(request: Request) {
           getAll() {
             return cookieStore.getAll()
           },
-          setAll(cookiesToSet) {
-            try {
-              cookiesToSet.forEach(({ name, value, options }) =>
+          setAll(items) {
+            items.forEach(({ name, value, options }) => {
+              cookiesToApply.push({ name, value, options })
+              try {
                 cookieStore.set(name, value, options)
-              )
-            } catch {
-              // Gestione errore cookie in Server Components
-            }
+              } catch {
+                // Gestione errore cookie in Server Components
+              }
+            })
           },
         },
       }
     )
 
     const { error } = await supabase.auth.exchangeCodeForSession(code)
-    
+
     if (!error) {
-      const forwardedHost = request.headers.get('x-forwarded-host')
-      const isLocalEnv = process.env.NODE_ENV === 'development'
-      
-      if (isLocalEnv) {
-        return NextResponse.redirect(`${origin}${next}`)
-      } else if (forwardedHost) {
-        return NextResponse.redirect(`https://${forwardedHost}${next}`)
-      } else {
-        return NextResponse.redirect(`${origin}${next}`)
-      }
+      const response = NextResponse.redirect(`${baseUrl}${next}`)
+      cookiesToApply.forEach(({ name, value, options }) => {
+        response.cookies.set(name, value, options)
+      })
+      return response
     }
   }
 
-  return NextResponse.redirect(`${origin}/login?error=auth-callback-failed`)
+  const errorResponse = NextResponse.redirect(
+    `${baseUrl}/login?error=auth-callback-failed`
+  )
+  cookiesToApply.forEach(({ name, value, options }) => {
+    errorResponse.cookies.set(name, value, options)
+  })
+  return errorResponse
 }
