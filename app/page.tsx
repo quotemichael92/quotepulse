@@ -8,12 +8,16 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [isSignUp, setIsSignUp] = useState(false)
-  
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+
   const supabase = createClient()
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
+    setErrorMessage(null)
+    setSuccessMessage(null)
 
     try {
       if (isSignUp) {
@@ -26,9 +30,15 @@ export default function LoginPage() {
         })
 
         if (error) {
-          alert(error.message)
+          setErrorMessage(
+            error.message.toLowerCase().includes('already registered')
+              ? 'Questa email è già registrata. Prova ad accedere.'
+              : 'Impossibile completare la registrazione. Controlla i dati e riprova.'
+          )
         } else {
-          alert('Registrazione completata con successo! Controlla la tua email per confermare l\'account.')
+          setSuccessMessage(
+            "Registrazione completata con successo! Controlla la tua email per confermare l'account."
+          )
           setIsSignUp(false)
         }
       } else {
@@ -38,7 +48,11 @@ export default function LoginPage() {
         })
 
         if (error) {
-          alert(error.message)
+          setErrorMessage(
+            error.message.toLowerCase().includes('invalid login credentials')
+              ? 'Email o password non validi. Se non hai ancora un account, clicca su Registrati.'
+              : 'Accesso non riuscito. Riprova tra qualche istante.'
+          )
         } else if (data?.user) {
           const { data: subscription, error: subError } = await supabase
             .from('subscriptions')
@@ -48,22 +62,22 @@ export default function LoginPage() {
 
           if (subError) {
             console.error('Errore nel recupero della sottoscrizione:', subError)
-            alert('Errore nel verificare il tuo abbonamento. Riprova tra poco.')
+            setErrorMessage('Errore nel verificare il tuo abbonamento. Riprova tra poco.')
             return
           }
 
           const hasActiveSub = subscription && (subscription.status === 'active' || subscription.status === 'trialing')
-          
+
           if (hasActiveSub) {
             window.location.href = '/dashboard'
           } else {
-            alert('Il tuo account non ha un abbonamento attivo.')
+            window.location.href = '/pricing'
           }
         }
       }
     } catch (err: any) {
       console.error('Errore imprevisto durante l’autenticazione:', err)
-      alert('Si è verificato un errore imprevisto durante l’accesso.')
+      setErrorMessage('Si è verificato un errore imprevisto durante l’accesso.')
     } finally {
       setLoading(false)
     }
@@ -71,13 +85,13 @@ export default function LoginPage() {
 
   return (
     <main className="min-h-screen bg-[#07090e] text-white flex flex-col items-center justify-center p-6 relative overflow-hidden">
-      
+
       {/* Sfumature decorative di sfondo in stile QuotePulse */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-purple-600/15 blur-[120px] rounded-full pointer-events-none" />
       <div className="absolute top-1/3 right-10 w-[400px] h-[400px] bg-blue-600/10 blur-[150px] rounded-full pointer-events-none" />
 
       <div className="w-full max-w-md bg-[#111827]/80 backdrop-blur-xl border border-gray-800 rounded-3xl p-8 shadow-2xl relative z-10 my-8">
-        
+
         <div className="text-center space-y-2 mb-6">
           <div className="flex justify-center items-center gap-2 mb-2">
             <span className="w-3 h-3 rounded-full bg-purple-500 animate-pulse"></span>
@@ -122,6 +136,18 @@ export default function LoginPage() {
             />
           </div>
 
+          {errorMessage && (
+            <div className="rounded-xl bg-red-500/15 border border-red-500/40 p-3 text-xs text-red-200">
+              {errorMessage}
+            </div>
+          )}
+
+          {successMessage && (
+            <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/40 p-3 text-xs text-emerald-200">
+              {successMessage}
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={loading}
@@ -133,7 +159,12 @@ export default function LoginPage() {
 
         <div className="mt-6 text-center">
           <button
-            onClick={() => setIsSignUp(!isSignUp)}
+            type="button"
+            onClick={() => {
+              setIsSignUp(!isSignUp)
+              setErrorMessage(null)
+              setSuccessMessage(null)
+            }}
             className="text-xs text-gray-400 hover:text-purple-400 transition cursor-pointer"
           >
             {isSignUp ? 'Hai già un account? Accedi' : 'Non hai un account? Registrati'}
