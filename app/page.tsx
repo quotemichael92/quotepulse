@@ -54,11 +54,12 @@ export default function LoginPage() {
               : 'Accesso non riuscito. Riprova tra qualche istante.'
           )
         } else if (data?.user) {
-          const { data: subscription, error: subError } = await supabase
+          const { data: subscriptions, error: subError } = await supabase
             .from('subscriptions')
-            .select('status')
+            .select('status, created_at')
             .eq('user_id', data.user.id)
-            .maybeSingle()
+            .order('created_at', { ascending: false, nullsFirst: false })
+            .limit(10)
 
           if (subError) {
             console.error('Errore nel recupero della sottoscrizione:', subError)
@@ -66,7 +67,11 @@ export default function LoginPage() {
             return
           }
 
-          const hasActiveSub = subscription && (subscription.status === 'active' || subscription.status === 'trialing')
+          const hasActiveSub =
+            Array.isArray(subscriptions) &&
+            subscriptions.some(
+              (sub) => sub.status === 'active' || sub.status === 'trialing'
+            )
 
           if (hasActiveSub) {
             window.location.href = '/dashboard'
