@@ -47,15 +47,23 @@ export default function LoginPage() {
               : 'Accesso non riuscito. Riprova tra qualche istante.'
           )
         } else if (data?.user) {
-          const { data: subscription } = await supabase
+          const { data: subscriptions, error: subError } = await supabase
             .from('subscriptions')
-            .select('status')
+            .select('status, created_at')
             .eq('user_id', data.user.id)
-            .maybeSingle()
+            .order('created_at', { ascending: false, nullsFirst: false })
+            .limit(10)
+
+          if (subError) {
+            setErrorMessage('Errore nel verificare il tuo abbonamento. Riprova tra poco.')
+            return
+          }
 
           const hasActiveSub =
-            subscription &&
-            (subscription.status === 'active' || subscription.status === 'trialing')
+            Array.isArray(subscriptions) &&
+            subscriptions.some(
+              (sub) => sub.status === 'active' || sub.status === 'trialing'
+            )
 
           window.location.href = hasActiveSub ? '/dashboard' : '/pricing'
         }
