@@ -29,9 +29,9 @@ export default function LoginPage() {
         })
         if (error) {
           setErrorMessage(
-            error.message.includes('already registered')
+            error.message.toLowerCase().includes('already registered')
               ? 'Questa email è già registrata. Prova ad accedere.'
-              : error.message
+              : 'Impossibile completare la registrazione. Controlla i dati e riprova.'
           )
         } else {
           setSuccessMessage(
@@ -42,9 +42,9 @@ export default function LoginPage() {
         const { data, error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) {
           setErrorMessage(
-            error.message === 'Invalid login credentials'
+            error.message.toLowerCase().includes('invalid login credentials')
               ? 'Email o password non validi. Se non hai ancora un account, clicca su Registrati.'
-              : error.message
+              : 'Accesso non riuscito. Riprova tra qualche istante.'
           )
         } else if (data?.user) {
           const { data: subscription } = await supabase
@@ -117,6 +117,7 @@ export default function LoginPage() {
           </button>
         </form>
         <button
+          type="button"
           onClick={() => {
             setIsSignUp(!isSignUp)
             setErrorMessage(null)
