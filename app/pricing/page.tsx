@@ -5,9 +5,12 @@ import { createClient } from '@/app/utils/supabase/client'
 
 export default function PricingPage() {
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const handleSubscribe = async (priceId: string, planName: string) => {
     setLoadingPlan(planName)
+    setErrorMessage(null)
+
     try {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
@@ -23,6 +26,7 @@ export default function PricingPage() {
         body: JSON.stringify({
           priceId,
           userId: user.id,
+          clientEmail: user.email,
         }),
       })
 
@@ -30,11 +34,11 @@ export default function PricingPage() {
       if (data.url) {
         window.location.href = data.url
       } else {
-        alert(data.error || 'Errore durante la creazione della sessione di abbonamento.')
+        setErrorMessage(data.error || 'Errore durante la creazione della sessione di abbonamento.')
       }
     } catch (err) {
       console.error(err)
-      alert('Errore di connessione.')
+      setErrorMessage('Errore di connessione.')
     } finally {
       setLoadingPlan(null)
     }
@@ -51,6 +55,12 @@ export default function PricingPage() {
             Attiva un abbonamento per accedere alla dashboard e creare preventivi interattivi.
           </p>
         </div>
+
+        {errorMessage && (
+          <div className="p-3.5 rounded-lg bg-red-950/60 border border-red-500/50 text-red-200 text-sm text-center">
+            {errorMessage}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Piano Base 29€ */}

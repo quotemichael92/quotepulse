@@ -10,11 +10,27 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { clientEmail, amount, quoteId, priceId, userId } = body;
 
-    const origin = req.headers.get('origin') || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+    const origin =
+      req.headers.get('origin') ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      'http://localhost:3000';
+
+    const cleanUserId =
+      typeof userId === 'string' && userId.trim() !== '' && userId !== 'guest_sub'
+        ? userId.trim()
+        : null;
+
     let sessionParams: Stripe.Checkout.SessionCreateParams;
 
     // CASO 1: Abbonamento mensile
     if (priceId) {
+      if (!cleanUserId) {
+        return NextResponse.json(
+          { error: 'Utente non autenticato. Effettua il login prima di abbonarti.' },
+          { status: 401 }
+        );
+      }
+
       sessionParams = {
         payment_method_types: ['card'],
         line_items: [
@@ -24,17 +40,25 @@ export async function POST(req: Request) {
           },
         ],
         mode: 'subscription',
+        customer_email: clientEmail || undefined,
         success_url: `${origin}/dashboard?success=true`,
-        cancel_url: `${origin}/dashboard?canceled=true`,
-        client_reference_id: userId || 'guest_sub',
+        cancel_url: `${origin}/pricing?canceled=true`,
+        client_reference_id: cleanUserId,
         metadata: {
-          userId: userId || 'not_provided',
+          supabase_user_id: cleanUserId,
+          userId: cleanUserId,
         },
       };
-    } 
+    }
     // CASO 2: Pagamento preventivo personalizzato
     else {
-      if (!quoteId || quoteId === 'undefined' || quoteId === 'null' || String(quoteId).trim() === '' || quoteId === 'default') {
+      if (
+        !quoteId ||
+        quoteId === 'undefined' ||
+        quoteId === 'null' ||
+        String(quoteId).trim() === '' ||
+        quoteId === 'default'
+      ) {
         return NextResponse.json(
           { error: 'ID preventivo non valido o mancante. Impossibile procedere con il pagamento.' },
           { status: 400 }
@@ -60,8 +84,8 @@ export async function POST(req: Request) {
         success_url: `${origin}/p/${quoteId}/success?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${origin}/p/${quoteId}`,
         metadata: {
-          quoteId: quoteId,
-          userId: userId || 'not_provided',
+          quoteId: String(quoteId),
+          ...(cleanUserId ? { supabase_user_id: cleanUserId, userId: cleanUserId } : {}),
         },
       };
     }
@@ -69,8 +93,9 @@ export async function POST(req: Request) {
     const session = await stripe.checkout.sessions.create(sessionParams);
 
     return NextResponse.json({ url: session.url });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Stripe Checkout Error:', err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    const message = err instanceof Error ? err.message : 'Errore durante la creazione del checkout';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
