@@ -3,12 +3,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { createClient } from '@supabase/supabase-js';
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || '',
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
-);
+import { createClient } from '@/app/utils/supabase/client';
 
 interface Quote {
   id: string;
@@ -26,11 +21,12 @@ function DashboardContent() {
   const [isFadingOut, setIsFadingOut] = useState(false);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [loading, setLoading] = useState(true);
+  const [checkingAccess, setCheckingAccess] = useState(true);
 
   useEffect(() => {
     if (searchParams.get('success') === 'true') {
       setShowSuccessBanner(true);
-      
+
       const fadeTimer = setTimeout(() => {
         setIsFadingOut(true);
       }, 5500);
@@ -47,20 +43,47 @@ function DashboardContent() {
   }, [searchParams]);
 
   useEffect(() => {
-    const fetchQuotes = async () => {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        const userId = user?.id;
-        const userEmail = user?.email;
+    const checkAccessAndFetchQuotes = async () => {
+      const supabase = createClient();
 
-        const url = userId 
-          ? `/api/quotes?user_id=${userId}&email=${encodeURIComponent(userEmail || '')}` 
-          : '/api/quotes';
-          
+      try {
+        // 1. Verifica utente autenticato
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+
+        if (!user) {
+          window.location.href = '/login';
+          return;
+        }
+
+        // 2. Verifica abbonamento attivo
+        const { data: subscription } = await supabase
+          .from('subscriptions')
+          .select('status')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+        const hasActiveSub =
+          subscription &&
+          (subscription.status === 'active' || subscription.status === 'trialing');
+
+        if (!hasActiveSub) {
+          window.location.href = '/pricing';
+          return;
+        }
+
+        setCheckingAccess(false);
+
+        // 3. Recupero preventivi dell'utente
+        const userId = user.id;
+        const userEmail = user.email;
+
+        const url = `/api/quotes?user_id=${userId}&email=${encodeURIComponent(userEmail || '')}`;
         const res = await fetch(url);
         if (!res.ok) throw new Error('Errore nel recupero dei preventivi');
         const data = await res.json();
-        
+
         if (data.quotes) {
           let formattedQuotes = data.quotes.map((q: any) => ({
             id: q.id,
@@ -73,7 +96,7 @@ function DashboardContent() {
           }));
 
           if (userEmail) {
-            formattedQuotes = formattedQuotes.filter((q: any) => 
+            formattedQuotes = formattedQuotes.filter((q: any) =>
               q.professionalEmail ? q.professionalEmail === userEmail : true
             );
           }
@@ -83,29 +106,44 @@ function DashboardContent() {
           return;
         }
       } catch (err) {
-        console.error('Errore nel recupero API:', err);
+        console.error('Errore verifica accesso / recupero API:', err);
+        setCheckingAccess(false);
       }
 
       setQuotes([]);
       setLoading(false);
     };
 
-    fetchQuotes();
+    checkAccessAndFetchQuotes();
   }, []);
 
+  if (checkingAccess) {
+    return (
+      <div className="text-center py-20 text-gray-400 text-sm">
+        Verifica abbonamento in corso...
+      </div>
+    );
+  }
+
   const totalPipeline = quotes.reduce((acc, q) => acc + q.amount, 0);
-  const signedCount = quotes.filter(q => q.status === 'SIGNED').length;
+  const signedCount = quotes.filter((q) => q.status === 'SIGNED').length;
 
   return (
     <div className="w-full max-w-5xl space-y-8">
-      
       {showSuccessBanner && (
-        <div className={`w-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 px-4 py-3 rounded-2xl flex items-center justify-between text-sm shadow-lg transition-opacity duration-500 ${isFadingOut ? 'opacity-0' : 'opacity-100'}`}>
+        <div
+          className={`w-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 px-4 py-3 rounded-2xl flex items-center justify-between text-sm shadow-lg transition-opacity duration-500 ${
+            isFadingOut ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
           <div className="flex items-center gap-2">
             <span>🎉</span>
-            <span><strong>Abbonamento attivato con successo!</strong> Il tuo account è ora operativo. Benvenuto in QuotePulse.</span>
+            <span>
+              <strong>Abbonamento attivato con successo!</strong> Il tuo account è ora operativo.
+              Benvenuto in QuotePulse.
+            </span>
           </div>
-          <button 
+          <button
             onClick={() => setShowSuccessBanner(false)}
             className="text-emerald-400 hover:text-white font-bold px-2 py-1 cursor-pointer text-xs"
           >
@@ -123,7 +161,7 @@ function DashboardContent() {
             Panoramica generale delle Deal Room, stato trattative e conversioni in tempo reale.
           </p>
         </div>
-        
+
         <Link
           href="/dashboard/new"
           className="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-bold px-5 py-3 rounded-xl shadow-xl shadow-purple-600/30 transition duration-200 text-sm flex items-center gap-2"
@@ -134,16 +172,26 @@ function DashboardContent() {
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         <div className="bg-[#111827]/80 border border-gray-800 rounded-2xl p-6 shadow-xl">
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Preventivi Totali</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+            Preventivi Totali
+          </span>
           <div className="text-3xl font-extrabold text-white font-mono mt-2">{quotes.length}</div>
         </div>
         <div className="bg-[#111827]/80 border border-gray-800 rounded-2xl p-6 shadow-xl">
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Valore Pipeline</span>
-          <div className="text-3xl font-extrabold text-purple-400 font-mono mt-2">€{totalPipeline.toLocaleString()}</div>
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+            Valore Pipeline
+          </span>
+          <div className="text-3xl font-extrabold text-purple-400 font-mono mt-2">
+            €{totalPipeline.toLocaleString()}
+          </div>
         </div>
         <div className="bg-[#111827]/80 border border-gray-800 rounded-2xl p-6 shadow-xl">
-          <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Deal Firmati / Chiusi</span>
-          <div className="text-3xl font-extrabold text-emerald-400 font-mono mt-2">{signedCount}</div>
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+            Deal Firmati / Chiusi
+          </span>
+          <div className="text-3xl font-extrabold text-emerald-400 font-mono mt-2">
+            {signedCount}
+          </div>
         </div>
       </div>
 
@@ -153,10 +201,14 @@ function DashboardContent() {
         </h3>
 
         {loading ? (
-          <div className="text-center py-12 text-gray-400 text-sm">Caricamento preventivi in corso...</div>
+          <div className="text-center py-12 text-gray-400 text-sm">
+            Caricamento preventivi in corso...
+          </div>
         ) : quotes.length === 0 ? (
           <div className="text-center py-12 space-y-3">
-            <p className="text-gray-400 text-sm">Nessun preventivo generato finora per questo account.</p>
+            <p className="text-gray-400 text-sm">
+              Nessun preventivo generato finora per questo account.
+            </p>
             <Link
               href="/dashboard/new"
               className="inline-block text-xs font-semibold text-purple-400 hover:underline"
@@ -182,7 +234,9 @@ function DashboardContent() {
                   <tr key={quote.id} className="hover:bg-[#182234]/30 transition">
                     <td className="py-4 px-4 font-medium text-white">{quote.clientName}</td>
                     <td className="py-4 px-4 text-gray-400 text-xs">{quote.clientEmail}</td>
-                    <td className="py-4 px-4 font-mono font-bold text-purple-300">€{quote.amount.toLocaleString()}</td>
+                    <td className="py-4 px-4 font-mono font-bold text-purple-300">
+                      €{quote.amount.toLocaleString()}
+                    </td>
                     <td className="py-4 px-4">
                       {quote.status === 'SIGNED' ? (
                         <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-full text-xs font-medium">
@@ -199,8 +253,8 @@ function DashboardContent() {
                       )}
                     </td>
                     <td className="py-4 px-4 text-gray-400 text-xs">
-                      {quote.createdAt && !isNaN(new Date(quote.createdAt).getTime()) 
-                        ? new Date(quote.createdAt).toLocaleDateString('it-IT') 
+                      {quote.createdAt && !isNaN(new Date(quote.createdAt).getTime())
+                        ? new Date(quote.createdAt).toLocaleDateString('it-IT')
                         : '-'}
                     </td>
                     <td className="py-4 px-4 text-right">
@@ -219,7 +273,6 @@ function DashboardContent() {
           </div>
         )}
       </div>
-
     </div>
   );
 }
