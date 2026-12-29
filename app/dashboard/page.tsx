@@ -50,23 +50,34 @@ function DashboardContent() {
         // 1. Verifica utente autenticato
         const {
           data: { user },
+          error: userError,
         } = await supabase.auth.getUser();
 
-        if (!user) {
+        if (userError || !user) {
           window.location.href = '/login';
           return;
         }
 
-        // 2. Verifica abbonamento attivo
-        const { data: subscription } = await supabase
+        // 2. Verifica abbonamento attivo (supporta più righe per utente)
+        const { data: subscriptions, error: subError } = await supabase
           .from('subscriptions')
-          .select('status')
+          .select('status, created_at')
           .eq('user_id', user.id)
-          .maybeSingle();
+          .order('created_at', { ascending: false, nullsFirst: false })
+          .limit(10);
+
+        if (subError) {
+          console.error('Errore lettura abbonamenti:', subError);
+          setCheckingAccess(false);
+          setLoading(false);
+          return;
+        }
 
         const hasActiveSub =
-          subscription &&
-          (subscription.status === 'active' || subscription.status === 'trialing');
+          Array.isArray(subscriptions) &&
+          subscriptions.some(
+            (sub) => sub.status === 'active' || sub.status === 'trialing'
+          );
 
         if (!hasActiveSub) {
           window.location.href = '/pricing';
