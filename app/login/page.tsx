@@ -8,30 +8,44 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [isSignUp, setIsSignUp] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const supabase = createClient()
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
+    setErrorMessage(null)
+    setSuccessMessage(null)
 
     try {
       if (isSignUp) {
-        const { error } = await supabase.auth.signUp({ 
-          email, 
+        const { error } = await supabase.auth.signUp({
+          email,
           password,
           options: {
             emailRedirectTo: `${window.location.origin}/auth/callback`,
-          }
+          },
         })
         if (error) {
-          alert(error.message)
+          setErrorMessage(
+            error.message.includes('already registered')
+              ? 'Questa email è già registrata. Prova ad accedere.'
+              : error.message
+          )
         } else {
-          alert('Registrazione completata! Controlla la tua email per confermare l\'account.')
+          setSuccessMessage(
+            "Registrazione completata! Controlla la tua email per confermare l'account."
+          )
         }
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) {
-          alert(error.message)
+          setErrorMessage(
+            error.message === 'Invalid login credentials'
+              ? 'Email o password non validi. Se non hai ancora un account, clicca su Registrati.'
+              : error.message
+          )
         } else if (data?.user) {
           const { data: subscription } = await supabase
             .from('subscriptions')
@@ -39,12 +53,15 @@ export default function LoginPage() {
             .eq('user_id', data.user.id)
             .maybeSingle()
 
-          const hasActiveSub = subscription && (subscription.status === 'active' || subscription.status === 'trialing')
+          const hasActiveSub =
+            subscription &&
+            (subscription.status === 'active' || subscription.status === 'trialing')
+
           window.location.href = hasActiveSub ? '/dashboard' : '/pricing'
         }
       }
-    } catch (err: any) {
-      alert('Errore imprevisto durante l\'accesso.')
+    } catch {
+      setErrorMessage("Errore imprevisto durante l'accesso. Riprova tra poco.")
     } finally {
       setLoading(false)
     }
@@ -78,6 +95,19 @@ export default function LoginPage() {
               className="w-full border rounded-lg p-2.5 text-sm"
             />
           </div>
+
+          {errorMessage && (
+            <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-xs text-red-700">
+              {errorMessage}
+            </div>
+          )}
+
+          {successMessage && (
+            <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-700">
+              {successMessage}
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={loading}
@@ -87,7 +117,11 @@ export default function LoginPage() {
           </button>
         </form>
         <button
-          onClick={() => setIsSignUp(!isSignUp)}
+          onClick={() => {
+            setIsSignUp(!isSignUp)
+            setErrorMessage(null)
+            setSuccessMessage(null)
+          }}
           className="w-full text-xs text-center text-gray-500 hover:underline"
         >
           {isSignUp ? 'Hai già un account? Accedi' : 'Non hai un account? Registrati'}
