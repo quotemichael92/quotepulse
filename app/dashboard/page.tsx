@@ -96,21 +96,15 @@ function DashboardContent() {
         const data = await res.json();
 
         if (data.quotes) {
-          let formattedQuotes = data.quotes.map((q: any) => ({
+          const formattedQuotes: Quote[] = data.quotes.map((q: any) => ({
             id: q.id,
             clientName: q.client_name || 'Cliente',
             clientEmail: q.client_email || '',
-            amount: q.total_amount ?? q.amount ?? 0,
+            amount: Number(q.total_amount ?? q.amount ?? q.base_price ?? 0) || 0,
             status: q.status || 'PENDING',
             createdAt: q.created_at || new Date().toISOString(),
             professionalEmail: q.professional_email || q.user_email || '',
           }));
-
-          if (userEmail) {
-            formattedQuotes = formattedQuotes.filter((q: any) =>
-              q.professionalEmail ? q.professionalEmail === userEmail : true
-            );
-          }
 
           setQuotes(formattedQuotes);
           setLoading(false);
