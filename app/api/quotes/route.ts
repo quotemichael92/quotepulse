@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const quoteId = searchParams.get('id');
     const userId = searchParams.get('user_id');
-    const userEmail = searchParams.get('email'); // Aggiungiamo il controllo via email
+    const userEmail = searchParams.get('email')?.trim();
 
     if (quoteId) {
       const { data, error } = await supabase
@@ -30,11 +30,12 @@ export async function GET(request: Request) {
       .select('*')
       .order('created_at', { ascending: false });
 
-    // Filtriamo rigorosamente: se abbiamo l'email filtriamo per professional_email, altrimenti per user_id
-    if (userEmail) {
-      query = query.eq('professional_email', userEmail);
+    if (userId && userEmail) {
+      query = query.or(`user_id.eq.${userId},professional_email.ilike.${userEmail}`);
     } else if (userId) {
       query = query.eq('user_id', userId);
+    } else if (userEmail) {
+      query = query.ilike('professional_email', userEmail);
     }
 
     const { data, error } = await query;
