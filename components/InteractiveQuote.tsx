@@ -1,7 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import CheckoutButton from '@/components/CheckoutButton';
+import PrintButton from '@/components/PrintButton';
 
 interface Feature {
   id: string;
@@ -17,6 +19,8 @@ interface InteractiveQuoteProps {
   description: string;
   initialFeatures: Feature[];
   isPaid: boolean;
+  redirectTo?: string; // es. `/p/${quoteId}/pdf` o `/api/quotes/${quoteId}/pdf`
+  autoRedirect?: boolean;
 }
 
 export default function InteractiveQuote({
@@ -26,7 +30,10 @@ export default function InteractiveQuote({
   description,
   initialFeatures,
   isPaid,
+  redirectTo,
+  autoRedirect = false,
 }: InteractiveQuoteProps) {
+  const router = useRouter();
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>(
     initialFeatures.filter((f) => f.required).map((f) => f.id)
   );
@@ -43,6 +50,20 @@ export default function InteractiveQuote({
     initialFeatures
       .filter((f) => selectedFeatures.includes(f.id))
       .reduce((sum, f) => sum + f.price, 0);
+
+  useEffect(() => {
+    if (!isPaid || !autoRedirect || !redirectTo) return;
+
+    const timer = setTimeout(() => {
+      if (redirectTo.startsWith('http') || redirectTo.startsWith('/api/')) {
+        window.location.assign(redirectTo);
+      } else {
+        router.replace(redirectTo);
+      }
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [isPaid, autoRedirect, redirectTo, router]);
 
   return (
     <div className="w-full max-w-2xl mx-auto p-6 bg-card rounded-xl shadow-lg border border-border">
@@ -74,7 +95,7 @@ export default function InteractiveQuote({
         ))}
       </div>
 
-      <div className="flex items-center justify-between pt-4 border-t border-border">
+      <div className="flex items-center justify-between pt-4 border-t border-border gap-4">
         <div>
           <p className="text-sm text-muted-foreground">Totale Preventivo</p>
           <p className="text-3xl font-extrabold text-primary">€{currentTotal}</p>
@@ -87,8 +108,20 @@ export default function InteractiveQuote({
             clientEmail={clientEmail}
           />
         ) : (
-          <div className="px-4 py-2 bg-green-500/10 text-green-500 rounded-lg font-semibold border border-green-500/20">
-            ✓ Acconto versato con successo
+          <div className="flex items-center gap-3">
+            <div className="px-4 py-2 bg-green-500/10 text-green-500 rounded-lg font-semibold border border-green-500/20">
+              ✓ Acconto versato con successo
+            </div>
+            {redirectTo ? (
+              <a
+                href={redirectTo}
+                className="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-semibold"
+              >
+                Apri preventivo / PDF
+              </a>
+            ) : (
+              <PrintButton />
+            )}
           </div>
         )}
       </div>
