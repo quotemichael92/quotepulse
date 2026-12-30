@@ -186,6 +186,7 @@ export default function InteractiveQuoteView({ quoteId: propQuoteId, initialData
   const [clientNotes, setClientNotes] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isAccepted, setIsAccepted] = useState(false)
+  const redirectTriggeredRef = useRef(false)
 
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null)
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
@@ -201,6 +202,21 @@ export default function InteractiveQuoteView({ quoteId: propQuoteId, initialData
       setSelectedOptions(options.map(o => o.id))
     }
   }, [basePrice, options.length])
+
+  useEffect(() => {
+    if (!isAccepted || !quoteId || redirectTriggeredRef.current) return
+    redirectTriggeredRef.current = true
+
+    const pdfUrl = `/api/quotes/${quoteId}/pdf`
+    const timer = setTimeout(() => {
+      const pdfWindow = window.open(pdfUrl, '_blank', 'noopener,noreferrer')
+      if (!pdfWindow) {
+        window.location.assign(pdfUrl)
+      }
+    }, 1500)
+
+    return () => clearTimeout(timer)
+  }, [isAccepted, quoteId])
 
   const toggleOption = (id: string) => {
     setSelectedOptions((prev) =>
@@ -380,14 +396,7 @@ export default function InteractiveQuoteView({ quoteId: propQuoteId, initialData
   }
 
   if (isAccepted) {
-    setTimeout(() => {
-      const pdfWindow = window.open(`/api/quotes/${quoteId}/pdf`, '_blank')
-      if (!pdfWindow) {
-        window.location.href = `/api/quotes/${quoteId}/pdf`
-      } else {
-        window.location.href = '/'
-      }
-    }, 2500)
+    const pdfUrl = `/api/quotes/${quoteId}/pdf`
 
     return (
       <div className="min-h-screen bg-[#0d1424] text-white flex flex-col items-center justify-center p-4">
@@ -402,6 +411,22 @@ export default function InteractiveQuoteView({ quoteId: propQuoteId, initialData
           <p className="text-xs text-blue-400 animate-pulse pt-2">
             Generazione PDF e apertura in corso...
           </p>
+          <div className="pt-2 flex flex-col gap-2">
+            <a
+              href={pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full rounded-xl bg-blue-600 hover:bg-blue-500 py-2.5 text-sm font-semibold text-white transition-colors"
+            >
+              Apri PDF ora
+            </a>
+            <a
+              href={`/p/${quoteId}`}
+              className="text-xs text-slate-400 hover:text-slate-200 underline"
+            >
+              Torna al preventivo
+            </a>
+          </div>
         </div>
       </div>
     )
